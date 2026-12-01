@@ -130,7 +130,7 @@ unirastro-api/src/  API Express, em repositório próprio (camadas do C3 do cont
   controllers/      traduzem HTTP <-> caso de uso (status, corpo, tenant do token)
   application/      serviços de aplicação: só orquestram domínio + portas
   repositories/     ports.ts + repositórios PostgreSQL, SQLite e em memória
-  integrations/     transportadora simulada, publicador de alertas
+  integrations/     Shopee Xpress (rastreio real), roteador de transportadoras, transportadora simulada, publicador de alertas
   composition/      composition root da API
 ```
 
@@ -386,17 +386,23 @@ Zoom no container **API Backend** (implementado, no repositório [unirastro-api]
 
 title C3 — Componentes da API Backend (implementado)
 
+Container(web, "Aplicação Web", "React / Vite", "Painel da empresa cliente")
+
 Container_Boundary(api, "API Backend (Node / Express)") {
   Component(httpc, "HTTP", "http/", "App Express, authMiddleware (JWT), envelope { success, message, errors, data }")
   Component(routes, "Controllers", "controllers/", "Auth, Orders, Incidents, Triggers, Workers")
   Component(appsvc, "Serviços de aplicação", "application/", "OrdersService, IncidentsService, AuthService, TriggersService, WorkerStatusService")
-  Component(domain, "Domínio", "domain/ (mesmas regras da Aplicação Web)", "AnomalyDetector + AnomalyRule, CarrierDetector, NotificationPolicy, newOrder, permissions")
-  Component(ports, "Portas", "repositories/ports.ts", "IOrderRepository, ITriggerRepository, ..., ICarrierTrackingGateway, IAlertPublisher")
-  Component(repo, "Repositórios", "repositories/", "InMemory*Repository (PostgreSQL na próxima etapa)")
-  Component(integr, "Integrações", "integrations/", "SimulatedCarrierGateway, ConsoleAlertPublisher")
-  Component(root, "Composition root", "composition/container.ts", "Instancia tudo e registra ANOMALY_RULES")
+  Component(domain, "Domínio", "domain/ (mesmas regras da Aplicação Web)", "AnomalyDetector + AnomalyRule, replayHistory, CarrierDetector, NotificationPolicy, newOrder, permissions")
+  Component(ports, "Portas", "repositories/ports.ts", "IOrderRepository, ITriggerRepository, IUserDirectory, ..., ICarrierTrackingGateway, IAlertPublisher")
+  Component(repo, "Repositórios", "repositories/postgres/", "PostgresOrderRepository, PostgresUserDirectory, PostgresTriggerRepository, ... (SQLite e memória como alternativa)")
+  Component(integr, "Integrações", "integrations/", "ShopeeXpressGateway (rastreio real), CarrierRouterGateway, LoggingCarrierGateway, SimulatedCarrierGateway, ConsoleAlertPublisher")
+  Component(root, "Composition root", "composition/container.ts", "Instancia tudo, escolhe o banco e registra ANOMALY_RULES")
 }
 
+ContainerDb(db, "Banco de Dados", "PostgreSQL 16 (Docker)", "7 tabelas em db/schema.sql")
+System_Ext(spx, "Shopee Xpress", "API pública de rastreio")
+
+Rel(web, httpc, "Chamadas REST", "JSON")
 Rel(httpc, routes, "roteia")
 Rel(routes, appsvc, "chama")
 Rel(appsvc, domain, "usa")
@@ -404,6 +410,8 @@ Rel(appsvc, ports, "depende de")
 Rel(repo, ports, "implementa")
 Rel(integr, ports, "implementa")
 Rel(root, httpc, "monta")
+Rel(repo, db, "lê e grava", "SQL")
+Rel(integr, spx, "consulta rastreio", "HTTPS/JSON")
 @enduml
 ```
 
@@ -649,7 +657,7 @@ RF08 não existe: a numeração original salta de RF07 para RF09.
 | Requisito | Descrição | Status |
 | --- | --- | --- |
 | RF01 Cadastro de pedidos | Cadastro manual de dados de envio e código de rastreio, com identificação automática da transportadora | Implementado — `domain/carriers/`, modal de cadastro |
-| RF02 Consulta automática de status | Consulta periódica e assíncrona do status junto às APIs das transportadoras (ou via webhook) | Implementado (transportadora simulada) — API: `POST /api/encomendas/:code/consultar` → `OrdersService` + `SimulatedCarrierGateway` da API; botão de atualizar na gaveta |
+| RF02 Consulta automática de status | Consulta periódica e assíncrona do status junto às APIs das transportadoras (ou via webhook) | Parcial — rastreio **real** da Shopee Xpress, sob demanda: no cadastro e em `POST /api/encomendas/:code/consultar` (botão Atualizar status). A consulta periódica, num worker assíncrono, é a próxima etapa |
 | RF03 Histórico unificado | Timeline padronizada de eventos de movimentação, independente da transportadora | Implementado — `components/orders/Timeline.tsx` |
 | RF04 Detecção de anomalias / atrasos preditivos | Identificação automática de inconsistências no transporte antes do prazo expirar | Implementado — `domain/anomalies/` |
 | RF05 Gatilhos de notificação | Parametrização de quais eventos e atrasos disparam alerta proativo ao cliente final | Implementado — `components/alerts/TriggerPanel.tsx` |
@@ -725,9 +733,10 @@ Os dados são ancorados no momento em que a aplicação carrega, nunca em datas 
 encomenda parada continua parada há 52 horas em qualquer dia que o projeto for apresentado, e
 as regras disparam de verdade em vez de ler um campo pronto.
 
-Com a API, os dados vivem na memória do processo: recarregar a página mantém o que foi
-cadastrado, e reiniciar a API volta tudo ao estado inicial. No backend simulado, recarregar a
-página já volta ao estado inicial. Nos dois casos é conveniente numa apresentação.
+Esses dados de demonstração só aparecem no backend simulado do painel e no modo simulado da API
+(`CARRIER_GATEWAY=simulado`). Com a API real, que é o padrão, tudo fica no PostgreSQL: o que é
+cadastrado continua lá depois de reiniciar a API, e só existem encomendas reais, rastreadas na
+transportadora.
 
 Os casos foram escolhidos de propósito: uma parada longa, duas tentativas frustradas, um
 desvio de rota, entregas normais e uma recém postada. Sem essa variedade a central de
