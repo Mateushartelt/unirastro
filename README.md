@@ -7,8 +7,8 @@ perceber que algo saiu do previsto **antes** do prazo estourar, para que a empre
 cliente final em vez de ser cobrada por ele.
 
 Esta é a entrega parcial com **cerca de 70% do previsto**: a Aplicação Web (React/Vite) e a
-**API Backend (Node/Express, no repositório [unirastro-api](https://github.com/Mateushartelt/unirastro-api))** funcionando juntas. A API ainda
-guarda os dados em memória; banco, fila, cache e worker ficam para a próxima etapa (ver
+**API Backend (Node/Express, no repositório [unirastro-api](https://github.com/Mateushartelt/unirastro-api))** funcionando juntas, com os dados num
+**PostgreSQL** no Docker. Fila, cache e worker ficam para a próxima etapa (ver
 [Próximas etapas](#próximas-etapas)).
 
 ## Objetivo do produto
@@ -45,8 +45,11 @@ git clone git@github.com:Mateushartelt/unirastro-api.git ../unirastro-api
 
 ```bash
 npm --prefix ../unirastro-api install
+npm --prefix ../unirastro-api run db:up
 npm --prefix ../unirastro-api run dev
 ```
+
+O `db:up` sobe o PostgreSQL no Docker (precisa do Docker instalado).
 
 ```bash
 npm install
@@ -126,7 +129,7 @@ unirastro-api/src/  API Express, em repositório próprio (camadas do C3 do cont
   http/             app Express, envelope de resposta, token JWT, autenticação/autorização
   controllers/      traduzem HTTP <-> caso de uso (status, corpo, tenant do token)
   application/      serviços de aplicação: só orquestram domínio + portas
-  repositories/     ports.ts + repositórios em memória (PostgreSQL na próxima etapa)
+  repositories/     ports.ts + repositórios PostgreSQL, SQLite e em memória
   integrations/     transportadora simulada, publicador de alertas
   composition/      composition root da API
 ```
@@ -184,6 +187,7 @@ O detalhamento por container está no [Modelo C4](#modelo-c4) a seguir.
 | API | Node.js 22 + Express 5 + TypeScript | mesma linguagem do frontend; as regras de domínio são as mesmas — repositório [unirastro-api](https://github.com/Mateushartelt/unirastro-api) |
 | Execução | tsx | roda TypeScript direto, sem etapa de build no desenvolvimento |
 | Autenticação | JWT HS256 (`node:crypto`) | o tenant e o papel vêm do token assinado, não do cliente (RF10) |
+| Banco de dados | PostgreSQL 16 (Docker) + `pg` | dados relacionais com integridade referencial: empresas, usuários (senha em hash scrypt), encomendas, eventos, gatilhos e resoluções |
 | Testes | `node:test` | integração HTTP de verdade e unidade com dublês nas portas, sem dependência extra |
 
 ### Planejado para o backend (próxima etapa)
@@ -192,7 +196,6 @@ Vem do C2 do modelo C4 e dos requisitos não funcionais:
 
 | Camada | Ferramenta | Motivo |
 | --- | --- | --- |
-| Banco de dados | PostgreSQL / MariaDB | dados relacionais — pedidos, eventos, tenants, usuários — com integridade referencial |
 | Fila de mensagens | RabbitMQ / Kafka | desacopla a consulta às transportadoras do resto do sistema (RNF03) |
 | Cache | Redis | acelera a leitura do painel e de dados consultados com frequência (RNF04) |
 | Worker de rastreio | Node.js / Python | processa consultas e webhooks das transportadoras de forma assíncrona |
@@ -269,8 +272,8 @@ SHOW_LEGEND()
 ![C2 — Diagrama de Containers](docs/diagrams/c2-containers.svg)
 
 Web, Backend, Banco, Fila, Worker e Cache são o C2 completo previsto no documento de
-requisitos. **Aplicação Web** e **API Backend** estão implementadas nesta entrega (a API com
-dados em memória) — Banco, Fila, Worker e Cache são a estrutura planejada (ver [Ferramentas e tecnologias](#ferramentas-e-tecnologias)
+requisitos. **Aplicação Web**, **API Backend** e **Banco de Dados** (PostgreSQL no Docker) estão
+implementados nesta entrega — Fila, Worker e Cache são a estrutura planejada (ver [Ferramentas e tecnologias](#ferramentas-e-tecnologias)
 e [Próximas etapas](#próximas-etapas)).
 
 ### C3 — Componentes
@@ -765,10 +768,9 @@ Evidência com uma encomenda real (Shopee Xpress, 23/11/2026):
 
 Registrado aqui porque delimitar o escopo faz parte da entrega.
 
-- **Banco de dados, fila de mensagens, cache e worker** (RNF02, RNF03 e RNF04) — a API já
-  existe; falta trocar os repositórios em memória por PostgreSQL (novas classes que
-  implementam `src/repositories/ports.ts` da API) e mover a consulta às transportadoras para
-  um worker assíncrono.
+- **Fila de mensagens, cache e worker** (RNF02, RNF03 e RNF04) — a API e o PostgreSQL já
+  existem; falta mover a consulta às transportadoras para um worker assíncrono com fila e
+  colocar o Redis na frente das leituras do painel.
 - **Tela de Desempenho por transportadora** (RF07 e RF09). Já está desenhada no protótipo,
   com gráficos comparativos, filtros por período e região, e exportação. Aparece desabilitada
   na navegação, marcada como próxima entrega.
