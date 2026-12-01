@@ -7,8 +7,8 @@ perceber que algo saiu do previsto **antes** do prazo estourar, para que a empre
 cliente final em vez de ser cobrada por ele.
 
 Esta é a entrega parcial com **cerca de 70% do previsto**: a Aplicação Web (React/Vite) e a
-**API Backend (Node/Express, no repositório [unirastro-api](https://github.com/Mateushartelt/unirastro-api))** funcionando juntas, com os dados num
-**PostgreSQL** no Docker. Fila, cache e worker ficam para a próxima etapa (ver
+**API Backend (Node/Express, no repositório [unirastro-api](https://github.com/Mateushartelt/unirastro-api))** funcionando juntas, a API e o banco
+**PostgreSQL** em containers Docker. Fila, cache e worker ficam para a próxima etapa (ver
 [Próximas etapas](#próximas-etapas)).
 
 ## Objetivo do produto
@@ -44,12 +44,12 @@ git clone git@github.com:Mateushartelt/unirastro-api.git ../unirastro-api
 ```
 
 ```bash
-npm --prefix ../unirastro-api install
-npm --prefix ../unirastro-api run db:up
-npm --prefix ../unirastro-api run dev
+npm --prefix ../unirastro-api run docker:up
 ```
 
-O `db:up` sobe o PostgreSQL no Docker (precisa do Docker instalado).
+O `docker:up` sobe o banco PostgreSQL e a API em containers Docker (só precisa do Docker
+instalado). Para desenvolver a API com recarga automática, troque por `run db:up` (só o banco)
+e `run dev` (a API na máquina, com Node 22).
 
 ```bash
 npm install
@@ -187,6 +187,7 @@ O detalhamento por container está no [Modelo C4](#modelo-c4) a seguir.
 | API | Node.js 22 + Express 5 + TypeScript | mesma linguagem do frontend; as regras de domínio são as mesmas — repositório [unirastro-api](https://github.com/Mateushartelt/unirastro-api) |
 | Execução | tsx | roda TypeScript direto, sem etapa de build no desenvolvimento |
 | Autenticação | JWT HS256 (`node:crypto`) | o tenant e o papel vêm do token assinado, não do cliente (RF10) |
+| Containers | Docker + Docker Compose | a API (imagem com o Node 22.23.2 fixado) e o PostgreSQL sobem juntos com um comando, iguais em qualquer máquina |
 | Banco de dados | PostgreSQL 16 (Docker) + `pg` | dados relacionais com integridade referencial: empresas, usuários (senha em hash scrypt), encomendas, eventos, gatilhos e resoluções |
 | Testes | `node:test` | integração HTTP de verdade e unidade com dublês nas portas, sem dependência extra |
 
@@ -272,8 +273,8 @@ SHOW_LEGEND()
 ![C2 — Diagrama de Containers](docs/diagrams/c2-containers.svg)
 
 Web, Backend, Banco, Fila, Worker e Cache são o C2 completo previsto no documento de
-requisitos. **Aplicação Web**, **API Backend** e **Banco de Dados** (PostgreSQL no Docker) estão
-implementados nesta entrega — Fila, Worker e Cache são a estrutura planejada (ver [Ferramentas e tecnologias](#ferramentas-e-tecnologias)
+requisitos. **Aplicação Web**, **API Backend** e **Banco de Dados** estão implementados nesta
+entrega (a API e o PostgreSQL em containers Docker) — Fila, Worker e Cache são a estrutura planejada (ver [Ferramentas e tecnologias](#ferramentas-e-tecnologias)
 e [Próximas etapas](#próximas-etapas)).
 
 ### C3 — Componentes
